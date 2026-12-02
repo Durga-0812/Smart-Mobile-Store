@@ -92,6 +92,10 @@ class Order(Base):
     notification_attempts = Column(Integer, nullable=False, default=0)
     notification_last_error = Column(Text, nullable=True)
     notification_sent_at = Column(DateTime, nullable=True)
+    # Payment failure and reminder email tracking
+    payment_failure_email_sent_at = Column(DateTime, nullable=True)
+    payment_reminder_sent_at = Column(DateTime, nullable=True)
+    payment_reminder_eligible = Column(Boolean, nullable=False, default=False)
 
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 

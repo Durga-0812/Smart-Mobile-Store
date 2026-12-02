@@ -197,3 +197,90 @@ def send_stock_update(
         time.sleep(0.2)
 
     return all_successful
+
+def send_payment_event_email(
+    db,
+    order: Order,
+    event_type: str,
+    failure_reason: str = "",
+) -> bool:
+    """Send payment failure email through Google Apps Script."""
+
+    import os
+    allowed_events = {
+        "PAYMENT_FAILED": "payment_failure_email_sent_at",
+    }
+    if event_type not in allowed_events:
+        logger.error("Unsupported payment email event: %s", event_type)
+        return False
+
+    timestamp_column = allowed_events[event_type]
+
+    if getattr(order, timestamp_column):
+        logger.info("Payment email already sent for order %s", order.id)
+        return True
+
+    try:
+        customer = db.query(User).filter(
+            User.id == order.user_id
+        ).first()
+
+        if not customer or not customer.email:
+            raise ValueError("Customer email not found")
+
+        webhook_url = (
+            os.getenv("GOOGLE_APPS_SCRIPT_URL") or ""
+        ).strip()
+
+        webhook_secret = (
+            os.getenv("GOOGLE_APPS_SCRIPT_SECRET") or ""
+        ).strip()
+
+        if not webhook_url or not webhook_secret:
+            raise ValueError("Google Apps Script settings are missing")
+
+        payload = {
+            "secret": webhook_secret,
+            "event_type": event_type,
+            "order_id": str(order.id),
+            "customer_name": customer.full_name or "Customer",
+            "customer_email": customer.email,
+            "total_amount": float(order.total),
+            "failure_reason": failure_reason,
+        }
+
+        response = httpx.post(
+            webhook_url,
+            json=payload,
+            timeout=30.0,
+            follow_redirects=True,
+        )
+
+        response.raise_for_status()
+
+        result = response.json()
+
+        if not result.get("success"):
+            raise RuntimeError(
+                result.get("message", "Payment email failed")
+            )
+
+        setattr(order, timestamp_column, datetime.utcnow())
+        db.commit()
+
+        logger.info(
+            "%s email sent for order %s",
+            event_type,
+            order.id,
+        )
+
+        return True
+
+    except Exception:
+        db.rollback()
+        logger.exception(
+            "%s email failed for order %s",
+            event_type,
+            order.id,
+        )
+        return False

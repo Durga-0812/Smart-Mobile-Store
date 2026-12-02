@@ -34,6 +34,9 @@ order_columns = {
     "payment_method": "VARCHAR(30)",
     "razorpay_order_id": "VARCHAR(100)",
     "razorpay_payment_id": "VARCHAR(100)",
+    "payment_failure_email_sent_at": "TIMESTAMP",
+    "payment_reminder_sent_at": "TIMESTAMP",
+    "payment_reminder_eligible": "BOOLEAN NOT NULL DEFAULT FALSE",
 }
 
 # Customer Satisfaction ML columns

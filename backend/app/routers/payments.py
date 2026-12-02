@@ -5,7 +5,6 @@ import razorpay
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
-
 from app.config import settings
 from app.database import get_db
 from app.models import CartItem, Order, OrderItem, Product, User
@@ -13,6 +12,7 @@ from app.security import get_current_user, require_admin
 from app.services.order_webhook import (
     send_order_notification,
     send_stock_update,
+    send_payment_event_email,
 )
 
 from app.services.admin_notifications import create_admin_notification
@@ -64,6 +64,10 @@ class VerifyPaymentRequest(BaseModel):
     razorpay_order_id: str
     razorpay_payment_id: str
     razorpay_signature: str
+
+class PaymentFailureRequest(BaseModel):
+    razorpay_order_id: str
+    razorpay_payment_id: str
 
 
 @router.post("/create-order")
@@ -183,7 +187,7 @@ def create_payment_order(
         delivery_longitude=request.delivery_longitude,
         payment_status="PENDING",
         payment_method="RAZORPAY",
-    )
+        )
 
     try:
         db.add(order)
@@ -246,7 +250,79 @@ def create_payment_order(
         "total": float(total),
     }
 
+@router.post("/failure")
+def report_payment_failure(
+    request: PaymentFailureRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    client = get_razorpay_client()
 
+    order = (
+        db.query(Order)
+        .filter(
+            Order.razorpay_order_id == request.razorpay_order_id,
+            Order.user_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not order:
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found.",
+        )
+
+    if order.payment_status == "PAID":
+        return {
+            "success": True,
+            "message": "Order is already paid.",
+        }
+
+    try:
+        payment = client.payment.fetch(
+            request.razorpay_payment_id
+        )
+    except Exception:
+        logger.exception("Razorpay payment verification failed")
+        raise HTTPException(
+            status_code=502,
+            detail="Could not verify payment status.",
+        )
+
+    if payment.get("order_id") != order.razorpay_order_id:
+        raise HTTPException(
+            status_code=400,
+            detail="Payment does not match this order.",
+        )
+
+    if payment.get("status") != "failed":
+        raise HTTPException(
+            status_code=409,
+            detail="Razorpay has not confirmed a failed payment.",
+        )
+
+    order.payment_status = "FAILED"
+    db.commit()
+
+    failure_reason = (
+        payment.get("error_description")
+        or payment.get("error_reason")
+        or "Payment was unsuccessful."
+    )
+
+    email_sent = send_payment_event_email(
+        db,
+        order,
+        "PAYMENT_FAILED",
+        failure_reason,
+    )
+
+    return {
+        "success": True,
+        "email_sent": email_sent,
+        "message": "Payment failure processed.",
+    }
 @router.post("/verify")
 def verify_payment(
     request: VerifyPaymentRequest,
@@ -495,12 +571,15 @@ def verify_payment(
     }
 
 
+# Existing /verify endpoint ends here
+
+
 @router.get("/notifications/failed")
 def list_failed_notifications(
     db: Session = Depends(get_db),
     current_admin: User = Depends(require_admin),
 ):
-    """List paid orders whose n8n notifications failed."""
+    """List paid orders whose notifications failed."""
 
     failed_orders = (
         db.query(Order)

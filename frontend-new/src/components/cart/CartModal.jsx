@@ -471,17 +471,48 @@ export default function CartModal({
 
       const razorpay = new window.Razorpay(options);
 
-      razorpay.on("payment.failed", (paymentFailure) => {
-        const description =
-          paymentFailure?.error?.description ||
-          "Payment was unsuccessful.";
+     razorpay.on("payment.failed", async (paymentFailure) => {
+  const description =
+    paymentFailure?.error?.description ||
+    "Payment was unsuccessful.";
 
-        showMessage(
-          `${description} Your cart is still available. If money was deducted, contact support before trying again.`,
-          "error"
+  const paymentId =
+    paymentFailure?.error?.metadata?.payment_id;
+
+  const token = localStorage.getItem("access_token");
+
+  if (paymentId && token) {
+    try {
+      const failureResponse = await fetch(
+        `${API_URL}/payments/failure`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            razorpay_order_id: createdOrder.razorpay_order_id,
+            razorpay_payment_id: paymentId,
+          }),
+        }
+      );
+
+      if (!failureResponse.ok) {
+        console.error(
+          "Payment failure notification could not be processed."
         );
-      });
+      }
+    } catch (error) {
+      console.error("Payment failure reporting error:", error);
+    }
+  }
 
+  showMessage(
+    `${description} Your cart is still available. If money was deducted, contact support before trying again.`,
+    "error"
+  );
+});
       setCheckoutLoading(false);
       razorpay.open();
     } catch (error) {
