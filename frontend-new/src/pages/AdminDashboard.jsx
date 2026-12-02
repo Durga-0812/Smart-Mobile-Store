@@ -123,6 +123,9 @@ function isValidImageURL(value) {
 
 export default function AdminDashboard({ fullName, onLogout }) {
   const [section, setSection] = useState("Dashboard");
+  const [reportCharts, setReportCharts] = useState({});
+  const [reportChartsLoading, setReportChartsLoading] = useState(false);
+  const [reportChartsError, setReportChartsError] = useState("");
 
   const [theme, setTheme] = useState(
     () => localStorage.getItem("techlite_theme") || "light"
@@ -156,6 +159,47 @@ export default function AdminDashboard({ fullName, onLogout }) {
   const [bulkProgress, setBulkProgress] = useState("");
 
   const token = () => localStorage.getItem("access_token");
+async function loadReportCharts() {
+  setReportChartsLoading(true);
+  setReportChartsError("");
+
+  try {
+    const types = ["products", "customers", "orders", "sales"];
+
+    const results = await Promise.all(
+      types.map(async (type) => {
+        const response = await fetch(
+          `${API}/admin/reports/${type}/chart`,
+          {
+            headers: {
+              Authorization: `Bearer ${token()}`,
+            },
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error(`Unable to load ${type} chart.`);
+        }
+
+        const blob = await response.blob();
+
+        return [type, URL.createObjectURL(blob)];
+      })
+    );
+
+    Object.values(reportCharts).forEach((url) => {
+      URL.revokeObjectURL(url);
+    });
+
+    setReportCharts(Object.fromEntries(results));
+  } catch (err) {
+    setReportChartsError(
+      err.message || "Unable to load chart images."
+    );
+  } finally {
+    setReportChartsLoading(false);
+  }
+}
   async function downloadReport(reportType, format) {
   try {
     const response = await fetch(
@@ -968,6 +1012,9 @@ export default function AdminDashboard({ fullName, onLogout }) {
                   loadFailedNotifications();
                   loadActivityNotifications();
                 }
+               if (label === "Reports & Export") {
+  loadReportCharts();
+}
               }}
             >
               <span>{symbol}</span>
@@ -2125,7 +2172,8 @@ export default function AdminDashboard({ fullName, onLogout }) {
                       </table>
                     </div>
                   )}
-                </div>                            ) : section === "Messages" ? (
+                </div>
+              ) : section === "Messages" ? (
                 <AdminMessages />
               ) : section === "Reports & Export" ? (
                 <div className="admin-reports-section">
@@ -2142,29 +2190,52 @@ export default function AdminDashboard({ fullName, onLogout }) {
                       <div className="admin-report-card" key={type}>
                         <h3>{title} Report</h3>
                         <p>Export {title.toLowerCase()} data.</p>
-
                         <div className="admin-report-buttons">
-                          <button
-                            type="button"
-                            onClick={() => downloadReport(type, "excel")}
-                          >
+                          <button type="button" onClick={() => downloadReport(type, "excel")}>
                             Download Excel
                           </button>
-
-                          <button
-                            type="button"
-                            onClick={() => downloadReport(type, "pdf")}
-                          >
+                          <button type="button" onClick={() => downloadReport(type, "pdf")}>
                             Download PDF
                           </button>
                         </div>
                       </div>
                     ))}
                   </div>
+
+                  {reportChartsLoading && <p>Generating Matplotlib charts...</p>}
+                  {reportChartsError && <p className="admin-error">{reportChartsError}</p>}
+
+                  <div className="admin-report-chart-grid">
+                    {[
+                      ["Products", "products"],
+                      ["Customers", "customers"],
+                      ["Orders", "orders"],
+                      ["Sales", "sales"],
+                    ].map(([title, type]) => (
+                      <div className="admin-report-chart-card" key={type}>
+                        <h3>{title} Data Visualization</h3>
+                        {reportCharts[type] ? (
+                          <img
+                            src={reportCharts[type]}
+                            alt={`${title} report chart`}
+                            style={{
+                              width: "100%",
+                              maxWidth: "650px",
+                              height: "auto",
+                              borderRadius: "8px",
+                            }}
+                          />
+                        ) : (
+                          !reportChartsLoading && <p>Chart not available.</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              ) : null}            </section>
-          </>
-        )}
+              ) : null}
+    </section>
+    </>
+    )}
       </main>
     </div>
   );

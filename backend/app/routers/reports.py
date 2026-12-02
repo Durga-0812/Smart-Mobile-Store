@@ -1,3 +1,8 @@
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+from sqlalchemy import func
 from io import BytesIO
 from datetime import datetime
 
@@ -13,7 +18,7 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph
 
 from app.database import get_db
-from app.models import User, Product, Order
+from app.models import User, Product, Order, OrderItem
 from app.security import require_admin
 
 
@@ -251,4 +256,137 @@ def export_pdf(
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"'
         }
+    )
+@router.get("/{report_type}/chart")
+def get_report_chart(
+    report_type: str,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin)
+):
+    from collections import defaultdict
+    from datetime import datetime
+    from io import BytesIO
+
+    fig, ax = plt.subplots(figsize=(10, 5))
+
+    # PRODUCTS: Stock by category
+    if report_type == "products":
+        products = db.query(Product).filter(
+            Product.is_archived == False
+        ).all()
+
+        category_stock = defaultdict(int)
+
+        for product in products:
+            category = product.category or "Uncategorized"
+            category_stock[category] += product.stock_quantity or 0
+
+        if category_stock:
+            ax.bar(
+                category_stock.keys(),
+                category_stock.values()
+            )
+            ax.set_title("Product Stock by Category")
+            ax.set_xlabel("Category")
+            ax.set_ylabel("Available Stock")
+            ax.tick_params(axis="x", rotation=30)
+        else:
+            ax.text(0.5, 0.5, "No product data available",
+                    ha="center", va="center")
+
+    # CUSTOMERS: Monthly registrations
+    elif report_type == "customers":
+        customers = db.query(User).filter(
+            User.role != "ADMIN"
+        ).all()
+
+        monthly = defaultdict(int)
+
+        for customer in customers:
+            if customer.created_at:
+                month = customer.created_at.strftime("%Y-%m")
+                monthly[month] += 1
+
+        months = sorted(monthly)
+
+        if months:
+            ax.plot(
+                months,
+                [monthly[m] for m in months],
+                marker="o"
+            )
+            ax.set_title("Monthly Customer Registrations")
+            ax.set_xlabel("Month")
+            ax.set_ylabel("New Customers")
+            ax.tick_params(axis="x", rotation=30)
+        else:
+            ax.text(0.5, 0.5, "No customer data available",
+                    ha="center", va="center")
+
+    # ORDERS: Order status distribution
+    elif report_type == "orders":
+        orders = db.query(Order).all()
+        statuses = defaultdict(int)
+
+        for order in orders:
+            statuses[order.status or "Unknown"] += 1
+
+        if statuses:
+            ax.bar(statuses.keys(), statuses.values())
+            ax.set_title("Order Status Distribution")
+            ax.set_xlabel("Order Status")
+            ax.set_ylabel("Number of Orders")
+        else:
+            ax.text(0.5, 0.5, "No order data available",
+                    ha="center", va="center")
+
+    # SALES: Monthly paid revenue
+    elif report_type == "sales":
+        orders = db.query(Order).filter(
+            Order.payment_status.in_(["PAID", "PAID_STOCK_ISSUE"]),
+            Order.status != "CANCELLED"
+        ).all()
+
+        monthly = defaultdict(float)
+
+        for order in orders:
+            if order.created_at:
+                month = order.created_at.strftime("%Y-%m")
+                monthly[month] += float(order.total or 0)
+
+        months = sorted(monthly)
+
+        if months:
+            ax.plot(
+                months,
+                [monthly[m] for m in months],
+                marker="o"
+            )
+            ax.set_title("Monthly Sales Revenue")
+            ax.set_xlabel("Month")
+            ax.set_ylabel("Revenue (₹)")
+            ax.tick_params(axis="x", rotation=30)
+        else:
+            ax.text(0.5, 0.5, "No sales data available",
+                    ha="center", va="center")
+
+    else:
+        plt.close(fig)
+        raise HTTPException(
+            status_code=404,
+            detail="Invalid report type"
+        )
+
+    ax.grid(axis="y", alpha=0.3)
+    fig.tight_layout()
+
+    output = BytesIO()
+    fig.savefig(output, format="png", dpi=120)
+    plt.close(fig)
+
+    output.seek(0)
+
+    return StreamingResponse(
+        output,
+        media_type="image/png"
     )
