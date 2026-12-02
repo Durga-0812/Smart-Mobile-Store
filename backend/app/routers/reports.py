@@ -264,13 +264,29 @@ def get_report_chart(
     admin: User = Depends(require_admin)
 ):
     from collections import defaultdict
-    from datetime import datetime
     from io import BytesIO
+    from matplotlib.ticker import FuncFormatter
 
-    fig, ax = plt.subplots(figsize=(10, 5))
+    # Different visual design for each report
+    fig, ax = plt.subplots(
+        figsize=(11, 6),
+        facecolor="#F4F7FB"
+    )
 
-    # PRODUCTS: Stock by category
+    ax.set_facecolor("#FFFFFF")
+
+    # Common styling
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.spines["left"].set_color("#E2E8F0")
+    ax.spines["bottom"].set_color("#E2E8F0")
+
+    # ==========================================
+    # 1. PRODUCTS - HORIZONTAL MULTICOLOR CHART
+    # ==========================================
+
     if report_type == "products":
+
         products = db.query(Product).filter(
             Product.is_archived == False
         ).all()
@@ -282,20 +298,85 @@ def get_report_chart(
             category_stock[category] += product.stock_quantity or 0
 
         if category_stock:
-            ax.bar(
-                category_stock.keys(),
-                category_stock.values()
-            )
-            ax.set_title("Product Stock by Category")
-            ax.set_xlabel("Category")
-            ax.set_ylabel("Available Stock")
-            ax.tick_params(axis="x", rotation=30)
-        else:
-            ax.text(0.5, 0.5, "No product data available",
-                    ha="center", va="center")
 
-    # CUSTOMERS: Monthly registrations
+            sorted_data = sorted(
+                category_stock.items(),
+                key=lambda item: item[1]
+            )
+
+            categories = [item[0] for item in sorted_data]
+            values = [item[1] for item in sorted_data]
+
+            colors_list = [
+                "#6366F1",
+                "#06B6D4",
+                "#10B981",
+                "#F59E0B",
+                "#EC4899",
+                "#8B5CF6",
+                "#14B8A6",
+                "#F97316",
+                "#3B82F6",
+                "#84CC16"
+            ]
+
+            bars = ax.barh(
+                categories,
+                values,
+                color=[
+                    colors_list[i % len(colors_list)]
+                    for i in range(len(categories))
+                ],
+                height=0.58,
+                edgecolor="white",
+                linewidth=1.5
+            )
+
+            ax.bar_label(
+                bars,
+                padding=7,
+                fontsize=10,
+                fontweight="bold",
+                color="#334155"
+            )
+
+            ax.set_title(
+                "Product Stock by Category",
+                fontsize=16,
+                fontweight="bold",
+                color="#1E293B",
+                pad=20
+            )
+
+            ax.set_xlabel(
+                "Available Stock",
+                fontsize=11,
+                color="#64748B"
+            )
+
+            ax.grid(
+                axis="x",
+                linestyle="--",
+                alpha=0.2
+            )
+
+            ax.set_axisbelow(True)
+            ax.invert_yaxis()
+
+        else:
+            ax.text(
+                0.5, 0.5,
+                "No product data available",
+                ha="center",
+                va="center"
+            )
+
+    # ==========================================
+    # 2. CUSTOMERS - AREA LINE CHART
+    # ==========================================
+
     elif report_type == "customers":
+
         customers = db.query(User).filter(
             User.role != "ADMIN"
         ).all()
@@ -310,40 +391,186 @@ def get_report_chart(
         months = sorted(monthly)
 
         if months:
-            ax.plot(
-                months,
-                [monthly[m] for m in months],
-                marker="o"
-            )
-            ax.set_title("Monthly Customer Registrations")
-            ax.set_xlabel("Month")
-            ax.set_ylabel("New Customers")
-            ax.tick_params(axis="x", rotation=30)
-        else:
-            ax.text(0.5, 0.5, "No customer data available",
-                    ha="center", va="center")
 
-    # ORDERS: Order status distribution
+            values = [monthly[m] for m in months]
+            x = list(range(len(months)))
+
+            ax.fill_between(
+                x,
+                values,
+                color="#A78BFA",
+                alpha=0.22
+            )
+
+            ax.plot(
+                x,
+                values,
+                color="#7C3AED",
+                linewidth=3,
+                marker="o",
+                markersize=9,
+                markerfacecolor="#FFFFFF",
+                markeredgewidth=3,
+                markeredgecolor="#7C3AED"
+            )
+
+            for i, value in enumerate(values):
+                ax.annotate(
+                    str(value),
+                    (i, value),
+                    textcoords="offset points",
+                    xytext=(0, 12),
+                    ha="center",
+                    fontsize=10,
+                    fontweight="bold",
+                    color="#6D28D9"
+                )
+
+            ax.set_xticks(x)
+            ax.set_xticklabels(
+                months,
+                rotation=25,
+                ha="right"
+            )
+
+            ax.set_title(
+                "Monthly Customer Registrations",
+                fontsize=16,
+                fontweight="bold",
+                color="#1E293B",
+                pad=20
+            )
+
+            ax.set_ylabel(
+                "New Customers",
+                fontsize=11,
+                color="#64748B"
+            )
+
+            ax.grid(
+                axis="y",
+                linestyle="--",
+                alpha=0.2
+            )
+
+            ax.set_axisbelow(True)
+
+        else:
+            ax.text(
+                0.5, 0.5,
+                "No customer data available",
+                ha="center",
+                va="center"
+            )
+
+    # ==========================================
+    # 3. ORDERS - DOUGHNUT CHART
+    # ==========================================
+
     elif report_type == "orders":
+
         orders = db.query(Order).all()
+
         statuses = defaultdict(int)
 
         for order in orders:
             statuses[order.status or "Unknown"] += 1
 
         if statuses:
-            ax.bar(statuses.keys(), statuses.values())
-            ax.set_title("Order Status Distribution")
-            ax.set_xlabel("Order Status")
-            ax.set_ylabel("Number of Orders")
-        else:
-            ax.text(0.5, 0.5, "No order data available",
-                    ha="center", va="center")
 
-    # SALES: Monthly paid revenue
+            labels = list(statuses.keys())
+            values = list(statuses.values())
+
+            order_colors = [
+                "#6366F1",
+                "#F59E0B",
+                "#10B981",
+                "#06B6D4",
+                "#EC4899",
+                "#EF4444",
+                "#8B5CF6"
+            ]
+
+            wedges, texts, autotexts = ax.pie(
+                values,
+                labels=None,
+                colors=[
+                    order_colors[i % len(order_colors)]
+                    for i in range(len(values))
+                ],
+                startangle=90,
+                counterclock=False,
+                autopct="%1.1f%%",
+                pctdistance=0.78,
+                wedgeprops={
+                    "width": 0.42,
+                    "edgecolor": "white",
+                    "linewidth": 3
+                },
+                textprops={
+                    "fontsize": 10,
+                    "fontweight": "bold",
+                    "color": "#FFFFFF"
+                }
+            )
+
+            for text in autotexts:
+                text.set_color("#FFFFFF")
+                text.set_fontsize(10)
+                text.set_fontweight("bold")
+
+            total_orders = sum(values)
+
+            ax.text(
+                0,
+                0,
+                f"{total_orders}\nTotal Orders",
+                ha="center",
+                va="center",
+                fontsize=15,
+                fontweight="bold",
+                color="#1E293B"
+            )
+
+            ax.legend(
+                wedges,
+                [
+                    f"{label} ({value})"
+                    for label, value in zip(labels, values)
+                ],
+                title="Order Status",
+                loc="center left",
+                bbox_to_anchor=(1.0, 0.5),
+                frameon=False,
+                fontsize=10
+            )
+
+            ax.set_title(
+                "Order Status Distribution",
+                fontsize=16,
+                fontweight="bold",
+                color="#1E293B",
+                pad=20
+            )
+
+        else:
+            ax.text(
+                0.5, 0.5,
+                "No order data available",
+                ha="center",
+                va="center"
+            )
+
+    # ==========================================
+    # 4. SALES - REVENUE AREA CHART
+    # ==========================================
+
     elif report_type == "sales":
+
         orders = db.query(Order).filter(
-            Order.payment_status.in_(["PAID", "PAID_STOCK_ISSUE"]),
+            Order.payment_status.in_(
+                ["PAID", "PAID_STOCK_ISSUE"]
+            ),
             Order.status != "CANCELLED"
         ).all()
 
@@ -357,31 +584,106 @@ def get_report_chart(
         months = sorted(monthly)
 
         if months:
-            ax.plot(
-                months,
-                [monthly[m] for m in months],
-                marker="o"
+
+            values = [monthly[m] for m in months]
+            x = list(range(len(months)))
+
+            ax.fill_between(
+                x,
+                values,
+                color="#F97316",
+                alpha=0.18
             )
-            ax.set_title("Monthly Sales Revenue")
-            ax.set_xlabel("Month")
-            ax.set_ylabel("Revenue (₹)")
-            ax.tick_params(axis="x", rotation=30)
+
+            ax.plot(
+                x,
+                values,
+                color="#EA580C",
+                linewidth=3.5,
+                marker="D",
+                markersize=7,
+                markerfacecolor="#FFFFFF",
+                markeredgewidth=2,
+                markeredgecolor="#EA580C"
+            )
+
+            for i, value in enumerate(values):
+                ax.annotate(
+                    f"₹{value:,.0f}",
+                    (i, value),
+                    textcoords="offset points",
+                    xytext=(0, 13),
+                    ha="center",
+                    fontsize=9,
+                    fontweight="bold",
+                    color="#C2410C"
+                )
+
+            ax.set_xticks(x)
+            ax.set_xticklabels(
+                months,
+                rotation=25,
+                ha="right"
+            )
+
+            ax.yaxis.set_major_formatter(
+                FuncFormatter(
+                    lambda value, position: f"₹{value:,.0f}"
+                )
+            )
+
+            ax.set_title(
+                "Monthly Sales Revenue",
+                fontsize=16,
+                fontweight="bold",
+                color="#1E293B",
+                pad=20
+            )
+
+            ax.set_ylabel(
+                "Revenue (₹)",
+                fontsize=11,
+                color="#64748B"
+            )
+
+            ax.grid(
+                axis="y",
+                linestyle="--",
+                alpha=0.2
+            )
+
+            ax.set_axisbelow(True)
+
         else:
-            ax.text(0.5, 0.5, "No sales data available",
-                    ha="center", va="center")
+            ax.text(
+                0.5, 0.5,
+                "No sales data available",
+                ha="center",
+                va="center"
+            )
 
     else:
+
         plt.close(fig)
+
         raise HTTPException(
             status_code=404,
             detail="Invalid report type"
         )
 
-    ax.grid(axis="y", alpha=0.3)
-    fig.tight_layout()
+    # Final layout
+    fig.tight_layout(pad=2.5)
 
     output = BytesIO()
-    fig.savefig(output, format="png", dpi=120)
+
+    fig.savefig(
+        output,
+        format="png",
+        dpi=160,
+        bbox_inches="tight",
+        facecolor=fig.get_facecolor()
+    )
+
     plt.close(fig)
 
     output.seek(0)

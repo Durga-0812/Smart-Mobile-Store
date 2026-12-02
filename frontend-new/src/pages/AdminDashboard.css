@@ -586,3 +586,175 @@
 .admin-report-buttons button:hover {
   background: #1d4ed8;
 }
+/* =====================================
+   TECHLITE REPORTS & EXPORT DESIGN
+===================================== */
+
+.admin-reports-section {
+  padding: 28px;
+  background: #f5f7fc;
+  min-height: 100vh;
+}
+
+.admin-reports-section > h2 {
+  font-size: 27px;
+  font-weight: 750;
+  color: #172554;
+  margin-bottom: 8px;
+}
+
+.admin-reports-section > p {
+  color: #64748b;
+  font-size: 14px;
+  margin-bottom: 25px;
+}
+
+/* EXPORT CARDS */
+
+.admin-reports-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin: 25px 0 35px;
+}
+
+.admin-report-card {
+  background: #ffffff;
+  padding: 23px;
+  border: 1px solid #e5eaf3;
+  border-radius: 15px;
+  box-shadow: 0 4px 15px rgba(15, 23, 42, 0.045);
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.admin-report-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.09);
+}
+
+.admin-report-card h3 {
+  font-size: 17px;
+  color: #1e293b;
+  margin-bottom: 9px;
+}
+
+.admin-report-card p {
+  color: #64748b;
+  font-size: 13px;
+  margin-bottom: 17px;
+}
+
+.admin-report-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.admin-report-buttons button {
+  padding: 10px 13px;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: white;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.admin-report-buttons button:hover {
+  background: #1d4ed8;
+}
+
+/* CHART GRID */
+
+.admin-report-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: 25px;
+}
+
+/* INDIVIDUAL CHART CARDS */
+
+.admin-report-chart-card {
+  min-width: 0;
+  padding: 24px;
+  background: #ffffff;
+  border: 1px solid #e8edf5;
+  border-radius: 18px;
+  box-shadow: 0 5px 20px rgba(15, 23, 42, 0.055);
+  overflow: hidden;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.admin-report-chart-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.09);
+}
+
+.admin-report-chart-card h3 {
+  font-size: 17px;
+  font-weight: 700;
+  color: #1e293b;
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #eef2f7;
+}
+
+.admin-report-chart-card img {
+  display: block;
+  width: 100%;
+  max-width: 100% !important;
+  height: auto;
+  border-radius: 10px;
+  object-fit: contain;
+}
+
+/* LOADING AND ERROR */
+
+.admin-reports-section .admin-error {
+  padding: 13px 16px;
+  border-radius: 9px;
+  background: #fef2f2;
+  color: #dc2626;
+  margin: 15px 0;
+}
+
+/* TABLET */
+
+@media (max-width: 1100px) {
+  .admin-reports-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-report-chart-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* MOBILE */
+
+@media (max-width: 600px) {
+  .admin-reports-section {
+    padding: 15px;
+  }
+
+  .admin-reports-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-report-chart-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .admin-report-card,
+  .admin-report-chart-card {
+    padding: 17px;
+  }
+
+  .admin-report-buttons button {
+    flex: 1;
+  }
+}
