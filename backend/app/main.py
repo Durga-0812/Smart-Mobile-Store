@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.database import Base, engine
 from app import models
-from app.routers import auth, products, orders, cart, messages, chatbot, analytics, payments, notifications, feedback
+from app.routers import auth, products, orders, cart, messages, chatbot, analytics, payments, notifications, feedback, reports
 
 Base.metadata.create_all(bind=engine)
 # Safely add delivery and payment columns to existing orders table
@@ -115,6 +115,7 @@ app.include_router(analytics.router)
 app.include_router(payments.router)
 app.include_router(notifications.router)
 app.include_router(feedback.router)
+app.include_router(reports.router)
 
 # React frontend production files
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend-new" / "dist"

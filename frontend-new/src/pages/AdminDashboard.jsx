@@ -156,6 +156,40 @@ export default function AdminDashboard({ fullName, onLogout }) {
   const [bulkProgress, setBulkProgress] = useState("");
 
   const token = () => localStorage.getItem("access_token");
+  async function downloadReport(reportType, format) {
+  try {
+    const response = await fetch(
+      `${API}/admin/reports/${reportType}/${format}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token()}`,
+        },
+      }
+    );
+
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.detail || "Report download failed.");
+    }
+
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${reportType}_report.${
+      format === "excel" ? "xlsx" : "pdf"
+    }`;
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    alert(error.message || "Unable to download report.");
+  }
+}
 
   useEffect(() => {
     localStorage.setItem("techlite_theme", theme);
@@ -867,6 +901,7 @@ export default function AdminDashboard({ fullName, onLogout }) {
     ["Customers", "♟"],
     ["Messages", "✉"],
     ["Feedback", "⭐"],
+    ["Reports & Export", "📊"],
     ["Notifications", "🔔"],
     ["Settings", "⚙"],
   ];
@@ -2090,10 +2125,44 @@ export default function AdminDashboard({ fullName, onLogout }) {
                       </table>
                     </div>
                   )}
-                </div>              ) : section === "Messages" ? (
+                </div>                            ) : section === "Messages" ? (
                 <AdminMessages />
-              ) : null}
-            </section>
+              ) : section === "Reports & Export" ? (
+                <div className="admin-reports-section">
+                  <h2>Reports & Export</h2>
+                  <p>Download your store reports in Excel or PDF format.</p>
+
+                  <div className="admin-reports-grid">
+                    {[
+                      ["Products", "products"],
+                      ["Customers", "customers"],
+                      ["Orders", "orders"],
+                      ["Sales", "sales"],
+                    ].map(([title, type]) => (
+                      <div className="admin-report-card" key={type}>
+                        <h3>{title} Report</h3>
+                        <p>Export {title.toLowerCase()} data.</p>
+
+                        <div className="admin-report-buttons">
+                          <button
+                            type="button"
+                            onClick={() => downloadReport(type, "excel")}
+                          >
+                            Download Excel
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => downloadReport(type, "pdf")}
+                          >
+                            Download PDF
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}            </section>
           </>
         )}
       </main>
