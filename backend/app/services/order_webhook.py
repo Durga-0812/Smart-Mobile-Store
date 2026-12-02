@@ -28,8 +28,8 @@ def send_order_notification(
         logger.info("Notification already sent for order %s", order.id)
         return True
 
-    webhook_url = os.getenv("GOOGLE_APPS_SCRIPT_URL")
-    webhook_secret = os.getenv("GOOGLE_APPS_SCRIPT_SECRET")
+    webhook_url = (os.getenv("GOOGLE_APPS_SCRIPT_URL") or "").strip()
+    webhook_secret = (os.getenv("GOOGLE_APPS_SCRIPT_SECRET") or "").strip()
 
     try:
         customer = db.query(User).filter(User.id == order.user_id).first()
