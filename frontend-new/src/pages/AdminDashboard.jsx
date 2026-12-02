@@ -6,16 +6,18 @@ import {
   Bar,
   LineChart,
   Line,
+  AreaChart,
+  Area,
   PieChart,
   Pie,
   Cell,
+  Treemap,
   CartesianGrid,
   XAxis,
   YAxis,
   Tooltip,
   Legend,
 } from "recharts";
-
 import "./AdminDashboard.css";
 import AdminOrders from "../components/admin/AdminOrders";
 import AdminMessages from "../components/admin/AdminMessages";
@@ -975,6 +977,8 @@ async function loadReportCharts() {
   const orderStatus = analyticsData?.order_status || [];
   const topProducts = analyticsData?.top_products || [];
   const lowStock = analyticsData?.low_stock_products || [];
+  const inventoryHealth = analyticsData?.inventory_health || [];
+  const categoryStock = analyticsData?.category_stock || [];
 
   const chartCardStyle = {
     padding: "20px",
@@ -1195,26 +1199,21 @@ async function loadReportCharts() {
                             width="100%"
                             height={260}
                           >
-                            <BarChart data={monthly}>
-                              <CartesianGrid
-                                strokeDasharray="3 3"
-                              />
-
-                              <XAxis dataKey="month" />
-
-                              <YAxis
-                                allowDecimals={false}
-                              />
-
-                              <Tooltip />
-
-                              <Bar
-                                dataKey="orders"
-                                name="Orders"
-                                fill="#7000c8"
-                                radius={[5, 5, 0, 0]}
-                              />
-                            </BarChart>
+                            <AreaChart data={monthly}>
+  <CartesianGrid strokeDasharray="3 3" />
+  <XAxis dataKey="month" />
+  <YAxis allowDecimals={false} />
+  <Tooltip />
+  <Area
+    type="monotone"
+    dataKey="orders"
+    name="Orders"
+    stroke="#7000c8"
+    fill="#7000c8"
+    fillOpacity={0.25}
+    strokeWidth={3}
+  />
+</AreaChart>
                           </ResponsiveContainer>
                         ) : (
                           <p>No monthly order data available.</p>
@@ -1483,6 +1482,115 @@ async function loadReportCharts() {
                         <p>No low-stock products found.</p>
                       )}
                     </article>
+                                        {/* Inventory Health and Category-wise Inventory */}
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns:
+                          "repeat(auto-fit, minmax(280px, 1fr))",
+                        gap: "18px",
+                      }}
+                    >
+                      {/* Inventory Health Donut Chart */}
+                      <article
+                        className="admin-panel"
+                        style={chartCardStyle}
+                      >
+                        <h3 style={chartTitleStyle}>
+                          Inventory Health
+                        </h3>
+
+                        {inventoryHealth.length > 0 ? (
+                          <ResponsiveContainer
+                            width="100%"
+                            height={280}
+                          >
+                            <PieChart>
+                              <Pie
+                                data={inventoryHealth}
+                                dataKey="count"
+                                nameKey="name"
+                                cx="50%"
+                                cy="50%"
+                                innerRadius={55}
+                                outerRadius={95}
+                                paddingAngle={4}
+                                label
+                              >
+                                {inventoryHealth.map(
+                                  (entry, index) => (
+                                    <Cell
+                                      key={entry.name}
+                                      fill={
+                                        ["#16a085", "#f39c12", "#e74c3c"][
+                                          index % 3
+                                        ]
+                                      }
+                                    />
+                                  )
+                                )}
+                              </Pie>
+                              <Tooltip />
+                              <Legend />
+                            </PieChart>
+                          </ResponsiveContainer>
+                        ) : (
+                          <p>No inventory health data available.</p>
+                        )}
+                      </article>
+
+                      {/* Category-wise Inventory Bar Chart */}
+                      <article
+                        className="admin-panel"
+                        style={chartCardStyle}
+                      >
+                        <h3 style={chartTitleStyle}>
+                          Category-wise Inventory
+                        </h3>
+
+                        {categoryStock.length > 0 ? (
+                          <ResponsiveContainer
+                            width="100%"
+                            height={Math.max(
+                              280,
+                              categoryStock.length * 55
+                            )}
+                          >
+                            <BarChart
+                              data={categoryStock}
+                              layout="vertical"
+                              margin={{
+                                left: 15,
+                                right: 25,
+                              }}
+                            >
+                              <CartesianGrid
+                                strokeDasharray="3 3"
+                              />
+                              <XAxis
+                                type="number"
+                                allowDecimals={false}
+                              />
+                              <YAxis
+                                type="category"
+                                dataKey="category"
+                                width={110}
+                                tick={{ fontSize: 11 }}
+                              />
+                              <Tooltip />
+                              <Bar
+                                dataKey="total_stock"
+                                name="Total Stock"
+                                fill="#3498db"
+                                radius={[0, 5, 5, 0]}
+                              />
+                            </BarChart>
+                          </ResponsiveContainer>
+                        ) : (
+                          <p>No category inventory data available.</p>
+                        )}
+                      </article>
+                    </div>
 
                     <p
                       style={{

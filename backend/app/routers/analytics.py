@@ -185,7 +185,56 @@ def get_analytics_overview(
         }
         for product_name, units_sold in top_products_query
     ]
+        # INVENTORY HEALTH
 
+    in_stock_count = (
+        db.query(Product)
+        .filter(Product.stock_quantity > 5)
+        .count()
+    )
+
+    low_stock_count = (
+        db.query(Product)
+        .filter(
+            Product.stock_quantity > 0,
+            Product.stock_quantity <= 5
+        )
+        .count()
+    )
+
+    out_of_stock_count = (
+        db.query(Product)
+        .filter(Product.stock_quantity <= 0)
+        .count()
+    )
+
+    inventory_health = [
+        {"name": "In Stock", "count": in_stock_count},
+        {"name": "Low Stock", "count": low_stock_count},
+        {"name": "Out of Stock", "count": out_of_stock_count},
+    ]
+
+    # CATEGORY-WISE INVENTORY
+
+    category_stock_query = (
+        db.query(
+            Product.category,
+            func.count(Product.id).label("product_count"),
+            func.sum(Product.stock_quantity).label("total_stock")
+        )
+        .group_by(Product.category)
+        .order_by(Product.category)
+        .all()
+    )
+
+    category_stock = [
+        {
+            "category": category,
+            "product_count": int(product_count or 0),
+            "total_stock": int(total_stock or 0),
+        }
+        for category, product_count, total_stock in category_stock_query
+    ]
     # RESPONSE
 
     return {
