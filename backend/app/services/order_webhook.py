@@ -16,7 +16,9 @@ def send_order_notification(
     order: Order,
     order_items: list[OrderItem],
 ) -> bool:
-    """Send a paid order to n8n with bounded retries."""
+    """Send paid order confirmation through Google Apps Script."""
+
+    import os
 
     if order.payment_status != "PAID":
         logger.warning("Notification skipped for unpaid order %s", order.id)
@@ -26,15 +28,8 @@ def send_order_notification(
         logger.info("Notification already sent for order %s", order.id)
         return True
 
-    webhook_url = settings.N8N_ORDER_WEBHOOK_URL
-    webhook_secret = settings.N8N_WEBHOOK_SECRET
-
-    if not webhook_url or not webhook_secret:
-        order.notification_status = "FAILED"
-        order.notification_last_error = "n8n webhook is not configured"
-        db.commit()
-        logger.warning("n8n webhook is not configured for order %s", order.id)
-        return False
+    webhook_url = os.getenv("GOOGLE_APPS_SCRIPT_URL")
+    webhook_secret = os.getenv("GOOGLE_APPS_SCRIPT_SECRET")
 
     try:
         customer = db.query(User).filter(User.id == order.user_id).first()
@@ -42,44 +37,18 @@ def send_order_notification(
         if not customer:
             raise ValueError("Customer not found")
 
+        if not customer.email:
+            raise ValueError("Customer email not found")
+
+        if not webhook_url or not webhook_secret:
+            raise ValueError("Google Apps Script settings are missing")
+
         payload = {
-            "event": "order.paid",
-            "event_id": f"order.paid:{order.id}",
-            "order_id": order.id,
+            "secret": webhook_secret,
+            "order_id": str(order.id),
             "customer_name": customer.full_name or "Customer",
             "customer_email": customer.email,
-            "customer_phone": customer.phone,
-            "items": [
-                {
-                    "product_id": item.product_id,
-                    "product_name": item.product_name,
-                    "quantity": item.quantity,
-                    "unit_price": float(item.unit_price),
-                    "line_total": float(item.line_total),
-                }
-                for item in order_items
-            ],
-            "subtotal": float(order.subtotal),
-            "discount": float(order.discount),
-            "tax": float(order.tax),
-            "shipping": float(order.shipping),
             "total_amount": float(order.total),
-            "currency": "INR",
-            "payment_status": order.payment_status,
-            "payment_method": order.payment_method,
-            "payment_id": order.razorpay_payment_id,
-            "order_status": order.status,
-            "delivery_address": order.delivery_address,
-            "created_at": (
-                order.created_at.isoformat()
-                if order.created_at
-                else None
-            ),
-        }
-
-        headers = {
-            "X-TechLite-Webhook-Secret": webhook_secret,
-            "Idempotency-Key": f"order.paid:{order.id}",
         }
 
         last_error = None
@@ -94,10 +63,17 @@ def send_order_notification(
                 response = httpx.post(
                     webhook_url,
                     json=payload,
-                    headers=headers,
-                    timeout=8.0,
+                    timeout=30.0,
+                    follow_redirects=True,
                 )
                 response.raise_for_status()
+
+                result = response.json()
+
+                if not result.get("success"):
+                    raise RuntimeError(
+                        result.get("message", "Email sending failed")
+                    )
 
                 order.notification_status = "SENT"
                 order.notification_last_error = None
@@ -105,28 +81,27 @@ def send_order_notification(
                 db.commit()
 
                 logger.info(
-                    "n8n notification sent for order %s on attempt %s",
+                    "Order confirmation email sent for order %s",
                     order.id,
-                    attempt,
                 )
                 return True
 
-            except httpx.HTTPError as exc:
+            except Exception as exc:
                 last_error = str(exc)[:1000]
                 logger.warning(
-                    "n8n notification attempt %s failed for order %s",
+                    "Email attempt %s failed for order %s: %s",
                     attempt,
                     order.id,
+                    last_error,
                 )
 
                 if attempt < 3:
                     time.sleep(attempt)
 
         order.notification_status = "FAILED"
-        order.notification_last_error = last_error or "Unknown webhook error"
+        order.notification_last_error = last_error or "Unknown email error"
         db.commit()
 
-        logger.error("All n8n notification attempts failed for order %s", order.id)
         return False
 
     except Exception as exc:
@@ -138,15 +113,12 @@ def send_order_notification(
             db.commit()
         except Exception:
             db.rollback()
-            logger.exception(
-                "Could not save notification failure for order %s",
-                order.id,
-            )
 
-        logger.exception("Unexpected error sending n8n notification for order %s", order.id)
+        logger.exception(
+            "Order confirmation email failed for order %s",
+            order.id,
+        )
         return False
-
-
 def send_stock_update(
     db,
     order: Order,
