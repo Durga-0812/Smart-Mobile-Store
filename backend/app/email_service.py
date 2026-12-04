@@ -11,7 +11,7 @@ def send_email(to: str, subject: str, text: str):
         raise RuntimeError("Resend API key is not configured.")
 
     payload = {
-        "from": "TechLite <onboarding@resend.dev>",
+        "from": "TechLite Support <support@techlitstore.com>",
         "to": [to],
         "subject": subject,
         "text": text,

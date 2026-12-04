@@ -1,13 +1,9 @@
-import smtplib
-
-from email.message import EmailMessage
-
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.config import settings
 from app.database import get_db
+from app.email_service import send_email
 from app.models import StoreMessage, User
 from app.schemas import MessageCreate, MessageResponse
 from app.security import require_admin
@@ -102,7 +98,7 @@ def update_message_read_status(
     return message
 
 
-# Admin can reply to a customer through email.
+# Admin can reply to a customer through Resend.
 @router.post("/{message_id}/reply")
 def reply_to_message(
     message_id: str,
@@ -122,41 +118,19 @@ def reply_to_message(
             detail="Message not found."
         )
 
-    if not settings.SMTP_EMAIL or not settings.SMTP_PASSWORD:
-        raise HTTPException(
-            status_code=500,
-            detail="Email settings are not configured."
+    try:
+        result = send_email(
+            to=message.email,
+            subject=f"Re: {message.subject}",
+            text=(
+                f"Hello {message.name},\n\n"
+                f"{payload.reply.strip()}\n\n"
+                "Regards,\n"
+                "Smart Mobile Store Support Team"
+            )
         )
 
-    email_message = EmailMessage()
-
-    email_message["Subject"] = (
-        f"Re: {message.subject}"
-    )
-
-    email_message["From"] = settings.SMTP_EMAIL
-    email_message["To"] = message.email
-
-    email_message.set_content(
-        f"Hello {message.name},\n\n"
-        f"{payload.reply.strip()}\n\n"
-        "Regards,\n"
-        "Smart Mobile Store Support Team"
-    )
-
-    try:
-        with smtplib.SMTP_SSL(
-            settings.SMTP_HOST,
-            settings.SMTP_PORT,
-            timeout=30
-        ) as server:
-
-            server.login(
-                settings.SMTP_EMAIL,
-                settings.SMTP_PASSWORD
-            )
-
-            server.send_message(email_message)
+        print("REPLY EMAIL RESULT:", result, flush=True)
 
     except Exception as e:
         print(
