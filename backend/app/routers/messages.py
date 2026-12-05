@@ -1,9 +1,11 @@
+import os
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.email_service import send_gmail_smtp_email
+
 from app.models import StoreMessage, User
 from app.schemas import MessageCreate, MessageResponse
 from app.security import require_admin
@@ -98,7 +100,7 @@ def update_message_read_status(
     return message
 
 
-# Admin can reply to a customer through Gmail SMTP.
+# Admin can reply to a customer through Google Apps Script.
 @router.post("/{message_id}/reply")
 def reply_to_message(
     message_id: str,
@@ -118,27 +120,54 @@ def reply_to_message(
             detail="Message not found."
         )
 
-    try:
-        result = send_gmail_smtp_email(
-            to=message.email,
-            subject=f"Re: {message.subject}",
-            text=(
-                f"Hello {message.name},\n\n"
-                f"{payload.reply.strip()}\n\n"
-                "Regards,\n"
-                "Smart Mobile Store Support Team"
-            )
+    webhook_url = (
+        os.getenv("GOOGLE_APPS_SCRIPT_REPLY_URL") or ""
+    ).strip()
+
+    webhook_secret = (
+        os.getenv("GOOGLE_APPS_SCRIPT_SECRET") or ""
+    ).strip()
+
+    if not webhook_url or not webhook_secret:
+        raise HTTPException(
+            status_code=500,
+            detail="Google Apps Script settings are missing."
         )
 
-        print("REPLY EMAIL RESULT:", result, flush=True)
+    email_text = (
+        f"Hello {message.name},\n\n"
+        f"{payload.reply.strip()}\n\n"
+        "Regards,\n"
+        "Smart Mobile Store Support Team"
+    )
+
+    email_payload = {
+        "secret": webhook_secret,
+        "action": "ADMIN_REPLY",
+        "to": message.email,
+        "subject": f"Re: {message.subject}",
+        "message": email_text
+    }
+
+    try:
+        response = httpx.post(
+            webhook_url,
+            json=email_payload,
+            timeout=30.0,
+            follow_redirects=True
+        )
+
+        response.raise_for_status()
+
+        result = response.json()
+
+        if not result.get("success"):
+            raise RuntimeError(result.get("message", "Email sending failed"))
+
+        print("ADMIN REPLY RESULT:", result, flush=True)
 
     except Exception as e:
-        print(
-            "REPLY EMAIL ERROR:",
-            type(e).__name__,
-            str(e),
-            flush=True
-        )
+        print("ADMIN REPLY ERROR:", type(e).__name__, str(e), flush=True)
 
         raise HTTPException(
             status_code=500,
@@ -148,30 +177,4 @@ def reply_to_message(
     return {
         "message": "Reply sent successfully.",
         "recipient": message.email
-    }
-
-# Admin can delete a message.
-@router.delete("/{message_id}")
-def delete_message(
-    message_id: str,
-    db: Session = Depends(get_db),
-    admin: User = Depends(require_admin)
-):
-    message = (
-        db.query(StoreMessage)
-        .filter(StoreMessage.id == message_id)
-        .first()
-    )
-
-    if message is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Message not found."
-        )
-
-    db.delete(message)
-    db.commit()
-
-    return {
-        "message": "Message deleted successfully."
     }
