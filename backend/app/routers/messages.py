@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.email_service import send_email
+from app.email_service import send_gmail_smtp_email
 from app.models import StoreMessage, User
 from app.schemas import MessageCreate, MessageResponse
 from app.security import require_admin
@@ -98,7 +98,7 @@ def update_message_read_status(
     return message
 
 
-# Admin can reply to a customer through Resend.
+# Admin can reply to a customer through Gmail SMTP.
 @router.post("/{message_id}/reply")
 def reply_to_message(
     message_id: str,
@@ -119,7 +119,7 @@ def reply_to_message(
         )
 
     try:
-        result = send_email(
+        result = send_gmail_smtp_email(
             to=message.email,
             subject=f"Re: {message.subject}",
             text=(
@@ -149,7 +149,6 @@ def reply_to_message(
         "message": "Reply sent successfully.",
         "recipient": message.email
     }
-
 
 # Admin can delete a message.
 @router.delete("/{message_id}")
