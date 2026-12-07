@@ -44,12 +44,13 @@ def send_order_notification(
             raise ValueError("Google Apps Script settings are missing")
 
         payload = {
-            "secret": webhook_secret,
-            "order_id": str(order.id),
-            "customer_name": customer.full_name or "Customer",
-            "customer_email": customer.email,
-            "total_amount": float(order.total),
-        }
+    "secret": webhook_secret,
+    "action": "ORDER_CONFIRMATION",
+    "order_id": str(order.id),
+    "customer_name": customer.full_name or "Customer",
+    "customer_email": customer.email,
+    "total_amount": float(order.total),
+}
 
         last_error = None
 
